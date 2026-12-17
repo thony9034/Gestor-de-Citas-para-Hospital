@@ -252,6 +252,48 @@ async function loginUser(correo, password) {
 }
 
 /* ---------------------------------------------------------------------
+   Visor compartido de recetas médicas (personal y paciente)
+--------------------------------------------------------------------- */
+function renderPrescription(receta, prefix) {
+    const panel = $(`#${prefix}-prescription-panel`);
+    if (!panel || !receta) return;
+
+    const date = new Date(`${receta.fecha}T00:00:00`);
+    const emittedDate = new Date(receta.emitidaEnUtc);
+
+    $(`#${prefix}-rx-folio`).textContent = String(receta.folio);
+    $(`#${prefix}-rx-appointment-id`).textContent = String(receta.citaId);
+    $(`#${prefix}-rx-emitted`).textContent = Number.isNaN(emittedDate.getTime())
+        ? ""
+        : emittedDate.toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" });
+    $(`#${prefix}-rx-patient`).textContent = receta.paciente || "";
+    $(`#${prefix}-rx-age`).textContent = `${receta.pacienteEdad} años`;
+    $(`#${prefix}-rx-doctor`).textContent = receta.medico || "";
+    $(`#${prefix}-rx-specialty`).textContent = receta.especialidad || "";
+    $(`#${prefix}-rx-procedure`).textContent = receta.procedimiento || "";
+    $(`#${prefix}-rx-date`).textContent = Number.isNaN(date.getTime())
+        ? receta.fecha
+        : date.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    $(`#${prefix}-rx-time`).textContent = `${minutesToLabel(receta.inicioMin)} - ${minutesToLabel(receta.finMin)}`;
+    $(`#${prefix}-rx-diagnosis`).textContent = receta.diagnostico || "";
+    $(`#${prefix}-rx-treatment`).textContent = receta.tratamiento || "";
+
+    const instructionsWrap = $(`#${prefix}-rx-instructions-wrap`);
+    const instructionsEl = $(`#${prefix}-rx-instructions`);
+    const extra = receta.indicaciones ? receta.indicaciones.trim() : "";
+    if (extra) {
+        instructionsEl.textContent = extra;
+        instructionsWrap.classList.remove("hidden");
+    } else {
+        instructionsEl.textContent = "";
+        instructionsWrap.classList.add("hidden");
+    }
+
+    panel.classList.remove("hidden");
+    panel.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/* ---------------------------------------------------------------------
    Encabezado: mostrar nombre si hay sesión, o enlaces de acceso si no
 --------------------------------------------------------------------- */
 function renderHeaderAuth() {
@@ -631,7 +673,8 @@ async function initBienvenida() {
         const badge = document.createElement("span");
         badge.className = booking.estado === "Rechazada" ? "badge badge-rejected"
             : booking.estado === "Cancelada" ? "badge"
-                : booking.estado === "Pendiente" ? "badge badge-pending" : "badge badge-confirmed";
+                : booking.estado === "Pendiente" ? "badge badge-pending"
+                    : booking.estado === "Atendida" ? "badge badge-confirmed badge-attended" : "badge badge-confirmed";
         badge.textContent = booking.estado === "Rechazada" ? "No aceptada"
             : booking.estado === "Cancelada" ? "Cancelada" : booking.estado;
         const actions = document.createElement("div");
@@ -642,6 +685,13 @@ async function initBienvenida() {
         const flow = document.createElement("div");
         flow.className = "cancellation-flow hidden";
         actions.append(badge);
+        if (booking.estado === "Atendida") {
+            const prescriptionLink = document.createElement("a");
+            prescriptionLink.className = "btn btn-primary";
+            prescriptionLink.href = `perfil-paciente.html?receta=${encodeURIComponent(booking.id)}`;
+            prescriptionLink.textContent = "Ver receta";
+            actions.append(prescriptionLink);
+        }
         card.append(main, actions);
 
         if (canCancel && booking.estado !== "Cancelada" && booking.estado !== "Rechazada") {
@@ -1096,20 +1146,140 @@ async function initAgendaMedica() {
             }
         });
     }
+
     const pendingList = $("#staff-pending-list");
     const confirmedList = $("#staff-confirmed-list");
+    const attendedList = $("#staff-attended-list");
     const cancelledList = $("#staff-cancelled-list");
     const message = $("#staff-agenda-message");
-    const makeAppointmentCard = (booking, pending, cancelled = false) => {
+
+    const notePanel = $("#consultation-note-panel");
+    const noteForm = $("#consultation-note-form");
+    const noteSummary = $("#consultation-appointment-summary");
+    const noteAppointmentId = $("#consultation-appointment-id");
+    const noteDiagnosis = $("#consultation-diagnosis");
+    const noteTreatment = $("#consultation-treatment");
+    const noteInstructions = $("#consultation-instructions");
+    const noteMessage = $("#consultation-note-message");
+    const noteCancel = $("#consultation-note-cancel");
+
+    const rxPanel = $("#staff-prescription-panel");
+    const rxPrint = $("#staff-rx-print");
+    const rxClose = $("#staff-rx-close");
+
+    if (rxPrint) rxPrint.addEventListener("click", () => window.print());
+    if (rxClose && rxPanel) rxClose.addEventListener("click", () => rxPanel.classList.add("hidden"));
+
+    if (noteCancel && notePanel && noteForm) {
+        noteCancel.addEventListener("click", () => {
+            noteForm.reset();
+            noteAppointmentId.value = "";
+            noteMessage.className = "message";
+            noteMessage.textContent = "";
+            notePanel.classList.add("hidden");
+        });
+    }
+
+    const openConsultationForm = (booking, formattedDate) => {
+        if (!notePanel || !noteForm) return;
+        const currentId = Number(noteAppointmentId.value);
+        if (notePanel.classList.contains("hidden") || currentId !== booking.citaId) {
+            noteForm.reset();
+        }
+        noteAppointmentId.value = String(booking.citaId);
+        noteSummary.textContent = `Cita #${booking.citaId} · ${booking.paciente} · ${booking.especialidad} · ${formattedDate} · ${minutesToLabel(booking.inicioMin)} - ${minutesToLabel(booking.finMin)}`;
+        noteMessage.className = "message";
+        noteMessage.textContent = "";
+        notePanel.classList.remove("hidden");
+        notePanel.scrollIntoView({ behavior: "smooth", block: "start" });
+        noteDiagnosis.focus();
+    };
+
+    const viewPrescription = async (citaId, button) => {
+        if (button) button.disabled = true;
+        message.className = "message";
+        message.textContent = "Cargando receta…";
+        try {
+            const receta = await api(`/agenda-medica/citas/${citaId}/receta`);
+            renderPrescription(receta, "staff");
+            message.textContent = "";
+        } catch (error) {
+            message.className = "message error";
+            message.textContent = error.message;
+        } finally {
+            if (button) button.disabled = false;
+        }
+    };
+
+    if (noteForm) {
+        noteForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const citaId = Number(noteAppointmentId.value);
+            const diagnostico = noteDiagnosis.value.trim();
+            const tratamiento = noteTreatment.value.trim();
+            const indicaciones = noteInstructions.value.trim();
+
+            if (!citaId) {
+                noteMessage.className = "message error";
+                noteMessage.textContent = "Selecciona primero una cita confirmada para atender.";
+                return;
+            }
+            if (diagnostico.length < 5 || tratamiento.length < 5) {
+                noteMessage.className = "message error";
+                noteMessage.textContent = "El diagnóstico y el tratamiento deben tener al menos 5 caracteres.";
+                return;
+            }
+
+            const submitButton = $("button[type=submit]", noteForm);
+            submitButton.disabled = true;
+            if (noteCancel) noteCancel.disabled = true;
+            noteMessage.className = "message";
+            noteMessage.textContent = "Guardando consulta y emitiendo receta…";
+
+            try {
+                const receta = await api(`/agenda-medica/citas/${citaId}/atender`, {
+                    method: "POST",
+                    body: JSON.stringify({
+                        diagnostico,
+                        tratamiento,
+                        indicaciones: indicaciones || null
+                    })
+                });
+                noteForm.reset();
+                noteAppointmentId.value = "";
+                noteMessage.textContent = "";
+                notePanel.classList.add("hidden");
+                message.className = "message ok";
+                message.textContent = `Consulta registrada y receta emitida (folio #${receta.folio}).`;
+                renderPrescription(receta, "staff");
+                await loadAgenda(true);
+            } catch (error) {
+                noteMessage.className = "message error";
+                noteMessage.textContent = error.message;
+            } finally {
+                submitButton.disabled = false;
+                if (noteCancel) noteCancel.disabled = false;
+            }
+        });
+    }
+
+    const makeAppointmentCard = (booking, status) => {
+        const pending = status === "pending";
+        const confirmed = status === "confirmed";
+        const attended = status === "attended";
+        const cancelled = status === "cancelled";
+
         const card = document.createElement("article");
         card.className = "staff-appointment-card";
         const heading = document.createElement("strong");
         heading.textContent = `${booking.especialidad} · ${booking.procedimiento || "Consulta"}`;
         const detail = document.createElement("p");
         const date = new Date(`${booking.fecha}T00:00:00`);
-        detail.textContent = `${booking.paciente} · ${date.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" })} · ${minutesToLabel(booking.inicioMin)} - ${minutesToLabel(booking.finMin)}`;
+        const formattedDate = date.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" });
+        detail.textContent = `${booking.paciente} · ${formattedDate} · ${minutesToLabel(booking.inicioMin)} - ${minutesToLabel(booking.finMin)}`;
         const content = document.createElement("div");
         content.append(heading, detail);
+
         if (session.rol === "Enfermero" && pending && booking.resumenAsignacion) {
             const assignment = document.createElement("p");
             assignment.className = "staff-assignment-summary";
@@ -1122,11 +1292,21 @@ async function initAgendaMedica() {
             urgentNotice.textContent = `URGENTE · ${booking.avisoReasignacion || "Reasignación de cita por baja de médico."}. Requiere su confirmación urgente.`;
             content.append(urgentNotice);
         }
-        if (session.rol === "Enfermero" && !pending && !cancelled && booking.medico) {
+        if (session.rol === "Enfermero" && confirmed && booking.medico) {
             const acceptedBy = document.createElement("p");
             acceptedBy.className = "staff-assignment-summary";
             acceptedBy.textContent = `Aceptó: ${booking.medico}`;
             content.append(acceptedBy);
+        }
+        if (attended) {
+            const emitted = new Date(booking.emitidaEnUtc);
+            const emittedText = Number.isNaN(emitted.getTime())
+                ? ""
+                : ` · Emitida: ${emitted.toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" })}`;
+            const attendedMeta = document.createElement("p");
+            attendedMeta.className = "staff-assignment-summary";
+            attendedMeta.textContent = `Folio #${booking.folio} · Atendió: ${booking.medico}${emittedText}`;
+            content.append(attendedMeta);
         }
         if (cancelled && booking.motivoCancelacion) {
             const reason = document.createElement("p");
@@ -1137,6 +1317,7 @@ async function initAgendaMedica() {
             content.append(reason);
         }
         card.append(content);
+
         if (pending && session.rol === "Medico") {
             const actions = document.createElement("div");
             actions.className = "actions";
@@ -1155,7 +1336,7 @@ async function initAgendaMedica() {
                             ? "Cita aceptada y agregada a la agenda confirmada."
                             : result.reasignada ? "Cita enviada al siguiente médico disponible."
                                 : "No hay otro médico disponible. La cita se rechazó y se registró el reembolso total calculado.";
-                        await loadAgenda();
+                        await loadAgenda(true);
                     } catch (error) {
                         message.className = "message error";
                         message.textContent = error.message;
@@ -1166,35 +1347,73 @@ async function initAgendaMedica() {
             }
             card.append(actions);
         }
+
+        if (confirmed && session.rol === "Medico") {
+            const actions = document.createElement("div");
+            actions.className = "actions";
+            const attendButton = document.createElement("button");
+            attendButton.type = "button";
+            attendButton.className = "btn btn-primary";
+            attendButton.textContent = "Atender cita";
+            attendButton.addEventListener("click", () => openConsultationForm(booking, formattedDate));
+            actions.append(attendButton);
+            card.append(actions);
+        }
+
+        if (attended) {
+            const actions = document.createElement("div");
+            actions.className = "actions";
+            const viewButton = document.createElement("button");
+            viewButton.type = "button";
+            viewButton.className = "btn btn-secondary";
+            viewButton.textContent = "Ver receta";
+            viewButton.addEventListener("click", () => void viewPrescription(booking.citaId, viewButton));
+            actions.append(viewButton);
+            card.append(actions);
+        }
+
         return card;
     };
-    const loadAgenda = async () => {
-        pendingList.replaceChildren();
-        confirmedList.replaceChildren();
-        cancelledList.replaceChildren();
-        message.textContent = "Cargando agenda…";
+
+    const loadAgenda = async (preserveMessage = false) => {
+        if (!preserveMessage) {
+            message.className = "message";
+            message.textContent = "Cargando agenda…";
+        }
         try {
             const result = await api("/agenda-medica/citas");
+            const attendedItems = result.atendidas || [];
+            pendingList.replaceChildren();
+            confirmedList.replaceChildren();
+            if (attendedList) attendedList.replaceChildren();
+            cancelledList.replaceChildren();
+
             $("#staff-pending-empty").classList.toggle("hidden", result.pendientes.length !== 0);
             $("#staff-confirmed-empty").classList.toggle("hidden", result.confirmadas.length !== 0);
+            const attendedEmpty = $("#staff-attended-empty");
+            if (attendedEmpty) attendedEmpty.classList.toggle("hidden", attendedItems.length !== 0);
             $("#staff-cancelled-empty").classList.toggle("hidden", result.canceladas.length !== 0);
-            result.pendientes.forEach(item => pendingList.append(makeAppointmentCard(item, true)));
-            result.confirmadas.forEach(item => confirmedList.append(makeAppointmentCard(item, false)));
-            result.canceladas.forEach(item => cancelledList.append(makeAppointmentCard(item, false, true)));
-            message.textContent = "";
+
+            result.pendientes.forEach(item => pendingList.append(makeAppointmentCard(item, "pending")));
+            result.confirmadas.forEach(item => confirmedList.append(makeAppointmentCard(item, "confirmed")));
+            if (attendedList) attendedItems.forEach(item => attendedList.append(makeAppointmentCard(item, "attended")));
+            result.canceladas.forEach(item => cancelledList.append(makeAppointmentCard(item, "cancelled")));
+
+            if (!preserveMessage) message.textContent = "";
         } catch (error) {
             message.className = "message error";
             message.textContent = error.message;
         }
     };
+
     await loadAgenda();
-    window.setInterval(() => void loadAgenda(), 15000);
+    window.setInterval(() => void loadAgenda(true), 15000);
 }
 
 /* ---------------------------------------------------------------------
    Página: perfil-paciente.html
 --------------------------------------------------------------------- */
-function initPerfil() {
+async function initPerfil() {
     renderHeaderAuth();
     const session = requireSession("perfil-paciente.html");
     if (!session) return;
@@ -1227,6 +1446,80 @@ function initPerfil() {
             msg.className = "message error";
         }
     });
+
+    const rxList = $("#patient-prescriptions-list");
+    const rxEmpty = $("#patient-prescriptions-empty");
+    const rxMessage = $("#patient-prescriptions-message");
+    const rxPanel = $("#patient-prescription-panel");
+    const rxPrint = $("#patient-rx-print");
+    const rxClose = $("#patient-rx-close");
+
+    if (!rxList) return;
+
+    if (rxPrint) rxPrint.addEventListener("click", () => window.print());
+    if (rxClose && rxPanel) rxClose.addEventListener("click", () => rxPanel.classList.add("hidden"));
+
+    const openPrescription = async (citaId) => {
+        rxMessage.className = "message";
+        rxMessage.textContent = "Cargando receta…";
+        try {
+            const receta = await api(`/citas/${encodeURIComponent(citaId)}/receta`);
+            renderPrescription(receta, "patient");
+            rxMessage.textContent = "";
+        } catch (error) {
+            rxMessage.className = "message error";
+            rxMessage.textContent = error.message;
+        }
+    };
+
+    try {
+        const bookings = await api("/citas/mias");
+        const attended = bookings
+            .filter((booking) => booking.estado === "Atendida")
+            .sort((first, second) => second.fecha.localeCompare(first.fecha) || second.inicioMin - first.inicioMin);
+
+        rxEmpty.classList.toggle("hidden", attended.length > 0);
+        rxList.replaceChildren();
+
+        attended.forEach((booking) => {
+            const card = document.createElement("article");
+            card.className = "staff-appointment-card";
+            const content = document.createElement("div");
+            const heading = document.createElement("strong");
+            heading.textContent = `${booking.especialidad} · ${booking.procedimiento}`;
+            const detail = document.createElement("p");
+            const date = new Date(`${booking.fecha}T00:00:00`);
+            detail.textContent = `Cita #${booking.id} · ${date.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${minutesToLabel(booking.inicioMin)} - ${minutesToLabel(booking.finMin)}`;
+            content.append(heading, detail);
+
+            const actions = document.createElement("div");
+            actions.className = "actions";
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "btn btn-primary";
+            button.textContent = "Ver receta";
+            button.addEventListener("click", async () => {
+                button.disabled = true;
+                try {
+                    await openPrescription(booking.id);
+                } finally {
+                    button.disabled = false;
+                }
+            });
+            actions.append(button);
+            card.append(content, actions);
+            rxList.append(card);
+        });
+    } catch (error) {
+        rxMessage.className = "message error";
+        rxMessage.textContent = error.message;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedRxId = Number(params.get("receta"));
+    if (Number.isInteger(requestedRxId) && requestedRxId > 0) {
+        await openPrescription(requestedRxId);
+    }
 }
 
 /* ---------------------------------------------------------------------

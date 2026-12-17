@@ -15,7 +15,7 @@
         <section class="staff-heading">
             <p class="eyebrow">Agenda interna</p>
             <h1 class="section-heading">Administrar citas</h1>
-            <p class="section-desc">Revisa solicitudes pendientes y las citas confirmadas.</p>
+            <p class="section-desc">Revisa solicitudes pendientes, citas confirmadas y consultas atendidas.</p>
         </section>
         <section class="panel staff-list-panel">
             <h2 class="card-title staff-section-title">Solicitudes pendientes</h2>
@@ -26,6 +26,77 @@
             <h2 class="card-title staff-section-title">Citas confirmadas</h2>
             <p id="staff-confirmed-empty" class="message hidden">Todavía no hay citas confirmadas.</p>
             <div id="staff-confirmed-list" class="staff-appointments"></div>
+        </section>
+        <section class="panel staff-list-panel hidden" id="consultation-note-panel">
+            <h2 class="card-title staff-section-title">Atender cita y emitir receta</h2>
+            <p id="consultation-appointment-summary" class="section-desc"></p>
+            <form id="consultation-note-form" class="staff-registration-form">
+                <input type="hidden" id="consultation-appointment-id">
+                <div class="field">
+                    <label for="consultation-diagnosis">Diagnóstico</label>
+                    <textarea id="consultation-diagnosis" minlength="5" maxlength="1000" rows="3" required placeholder="Describe el diagnóstico clínico (mínimo 5 caracteres)."></textarea>
+                </div>
+                <div class="field">
+                    <label for="consultation-treatment">Tratamiento</label>
+                    <textarea id="consultation-treatment" minlength="5" maxlength="2000" rows="4" required placeholder="Indica medicamentos, dosis, duración o medidas terapéuticas."></textarea>
+                </div>
+                <div class="field">
+                    <label for="consultation-instructions">Indicaciones adicionales (opcional)</label>
+                    <textarea id="consultation-instructions" maxlength="1000" rows="3" placeholder="Cuidados en casa, signos de alarma o seguimiento."></textarea>
+                </div>
+                <p id="consultation-note-message" class="message" role="status"></p>
+                <div class="form-actions">
+                    <button class="btn btn-primary" type="submit">Guardar y emitir receta</button>
+                    <button class="btn btn-secondary" type="button" id="consultation-note-cancel">Cancelar</button>
+                </div>
+            </form>
+        </section>
+        <section class="panel staff-list-panel">
+            <h2 class="card-title staff-section-title">Citas atendidas</h2>
+            <p id="staff-attended-empty" class="message hidden">Todavía no hay citas atendidas.</p>
+            <div id="staff-attended-list" class="staff-appointments"></div>
+        </section>
+        <section class="panel staff-list-panel hidden" id="staff-prescription-panel">
+            <h2 class="card-title staff-section-title no-print">Receta médica</h2>
+            <article id="staff-prescription-card" class="prescription-card">
+                <header class="prescription-header">
+                    <div>
+                        <p class="eyebrow">SanitasFlow</p>
+                        <h3 class="card-title">Receta médica</h3>
+                    </div>
+                    <div class="prescription-meta">
+                        <p><strong>Folio:</strong> <span id="staff-rx-folio"></span></p>
+                        <p><strong>Cita #:</strong> <span id="staff-rx-appointment-id"></span></p>
+                        <p><strong>Emitida:</strong> <span id="staff-rx-emitted"></span></p>
+                    </div>
+                </header>
+                <div class="prescription-grid">
+                    <p><strong>Paciente:</strong> <span id="staff-rx-patient"></span></p>
+                    <p><strong>Edad:</strong> <span id="staff-rx-age"></span></p>
+                    <p><strong>Médico:</strong> <span id="staff-rx-doctor"></span></p>
+                    <p><strong>Especialidad:</strong> <span id="staff-rx-specialty"></span></p>
+                    <p><strong>Procedimiento:</strong> <span id="staff-rx-procedure"></span></p>
+                    <p><strong>Fecha y horario:</strong> <span id="staff-rx-date"></span> · <span id="staff-rx-time"></span></p>
+                </div>
+                <div class="prescription-body">
+                    <div class="prescription-block">
+                        <h4>Diagnóstico</h4>
+                        <p id="staff-rx-diagnosis"></p>
+                    </div>
+                    <div class="prescription-block">
+                        <h4>Tratamiento</h4>
+                        <p id="staff-rx-treatment"></p>
+                    </div>
+                    <div class="prescription-block hidden" id="staff-rx-instructions-wrap">
+                        <h4>Indicaciones adicionales</h4>
+                        <p id="staff-rx-instructions"></p>
+                    </div>
+                </div>
+            </article>
+            <div class="form-actions no-print">
+                <button class="btn btn-primary" type="button" id="staff-rx-print">Imprimir receta</button>
+                <button class="btn btn-secondary" type="button" id="staff-rx-close">Cerrar</button>
+            </div>
         </section>
         <section class="panel staff-list-panel">
             <h2 class="card-title staff-section-title">Citas canceladas</h2>

@@ -62,6 +62,57 @@
                 </div>
             </form>
         </section>
+
+        <section class="panel">
+            <h2 class="card-title staff-section-title">Mis recetas médicas</h2>
+            <p class="section-desc">Consulta las recetas emitidas en tus citas atendidas.</p>
+            <div id="patient-prescriptions-message" class="message" role="status"></div>
+            <p id="patient-prescriptions-empty" class="message hidden">Todavía no tienes citas atendidas con receta.</p>
+            <div id="patient-prescriptions-list" class="staff-appointments"></div>
+        </section>
+
+        <section class="panel hidden" id="patient-prescription-panel">
+            <h2 class="card-title staff-section-title no-print">Detalle de receta</h2>
+            <article id="patient-prescription-card" class="prescription-card">
+                <header class="prescription-header">
+                    <div>
+                        <p class="eyebrow">SanitasFlow</p>
+                        <h3 class="card-title">Receta médica</h3>
+                    </div>
+                    <div class="prescription-meta">
+                        <p><strong>Folio:</strong> <span id="patient-rx-folio"></span></p>
+                        <p><strong>Cita #:</strong> <span id="patient-rx-appointment-id"></span></p>
+                        <p><strong>Emitida:</strong> <span id="patient-rx-emitted"></span></p>
+                    </div>
+                </header>
+                <div class="prescription-grid">
+                    <p><strong>Paciente:</strong> <span id="patient-rx-patient"></span></p>
+                    <p><strong>Edad:</strong> <span id="patient-rx-age"></span></p>
+                    <p><strong>Médico:</strong> <span id="patient-rx-doctor"></span></p>
+                    <p><strong>Especialidad:</strong> <span id="patient-rx-specialty"></span></p>
+                    <p><strong>Procedimiento:</strong> <span id="patient-rx-procedure"></span></p>
+                    <p><strong>Fecha y horario:</strong> <span id="patient-rx-date"></span> · <span id="patient-rx-time"></span></p>
+                </div>
+                <div class="prescription-body">
+                    <div class="prescription-block">
+                        <h4>Diagnóstico</h4>
+                        <p id="patient-rx-diagnosis"></p>
+                    </div>
+                    <div class="prescription-block">
+                        <h4>Tratamiento</h4>
+                        <p id="patient-rx-treatment"></p>
+                    </div>
+                    <div class="prescription-block hidden" id="patient-rx-instructions-wrap">
+                        <h4>Indicaciones adicionales</h4>
+                        <p id="patient-rx-instructions"></p>
+                    </div>
+                </div>
+            </article>
+            <div class="form-actions no-print">
+                <button class="btn btn-primary" type="button" id="patient-rx-print">Imprimir receta</button>
+                <button class="btn btn-secondary" type="button" id="patient-rx-close">Cerrar</button>
+            </div>
+        </section>
     </main>
 
     <footer class="footer">
